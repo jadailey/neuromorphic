@@ -1,0 +1,5 @@
+# Versions this project was run with (Python 3.12). The PyPI torch wheel for
+# Linux bundles CUDA; see https://pytorch.org for CPU-only or other CUDA builds.
+torch==2.14.1
+snntorch==1.0.0
+matplotlib==3.11.2

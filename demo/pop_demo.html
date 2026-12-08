@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teach the Network</title>
+<meta name="claude:search" content="An interactive spiking neural network that learns from your reward. Light up stimulus A or B, watch a Go and a NoGo population of leaky integrate-and-fire neurons drive one output neuron that responds or stays silent, then reward or punish its responses whenever you like. Reward-modulated STDP with eligibility traces turns your delayed feedback into weight changes, shown live as a network diagram, spike raster and pathway weights. Operant conditioning, reinforcement learning, three-factor plasticity demo.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday science toy: clear, calm, exact
+   IDEA a lab rig: stimulus keys and reward lever beside a live recording of the network
+   PICTURE the network itself, inputs to Go/NoGo populations, synapses drawn by weight and lit by eligibility
+   COLOUR white or deep night ground, ink; A orange, B aqua, Go blue, NoGo magenta (the project's figure colours)
+   TYPE Red Hat Display + Red Hat Text
+   LAYOUT network picture left, controls right; raster full width below; pathways, history and log at the bottom; stacked on phones */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f141b);--panel:light-dark(#f3f5f8,#18202a);--ink:light-dark(#121418,#e9edf2);--ink2:light-dark(#4d5561,#a3adba);--rule:light-dark(#dde2e8,#2a3440);--A:#eb6834;--B:#1baf7a;--go:#2a78d6;--nogo:#c2307a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Red Hat Display",system-ui,sans-serif;letter-spacing:-.02em;line-height:1.05;margin:0}
+h1{font-size:clamp(30px,4vw,44px);font-weight:700}
+h2{font-size:19px;font-weight:700;margin-bottom:10px}
+.band{padding:clamp(18px,3vw,36px) max(4vw,16px);max-width:1320px;margin:0 auto}
+.lede{color:var(--ink2);max-width:72ch;margin:10px 0 0}
+.top{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px;align-items:stretch}
+.fig{position:relative;min-height:400px;background:var(--panel);border-radius:10px;overflow:hidden}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.ctl{background:var(--panel);border-radius:10px;padding:18px;display:flex;flex-direction:column;gap:14px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{font:600 17px/1.1 "Red Hat Text",system-ui,sans-serif;min-height:56px;border-radius:8px;border:2px solid transparent;cursor:pointer;color:#fff;transition:transform .08s}
+button:active{transform:scale(.97)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+button small{display:block;font-weight:500;font-size:13px;opacity:.85;margin-top:3px}
+.bA{background:var(--A)}.bB{background:var(--B)}
+.bR{background:var(--ink);color:var(--bg)}.bP{background:var(--bg);color:var(--ink);border-color:var(--ink)}
+.status{font-size:15px;color:var(--ink2);min-height:66px}
+.status b{color:var(--ink);font-size:18px}
+.meter{height:10px;border-radius:5px;background:var(--rule);overflow:hidden}
+.meter i{display:block;height:100%;background:var(--ink);width:0}
+.params{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;align-items:center;font-size:15px}
+select,input[type=range]{font:16px "Red Hat Text",sans-serif;width:100%;accent-color:var(--ink)}
+select{padding:6px;border-radius:6px;border:1px solid var(--rule);background:var(--bg);color:var(--ink)}
+.small{font-size:13px;color:var(--ink2)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:20px;margin-top:20px}
+.two .fig{min-height:250px}
+.grid3{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1fr);gap:20px;margin-top:20px}
+.card{background:var(--panel);border-radius:10px;padding:16px}
+.pw{display:grid;grid-template-columns:7.2em minmax(0,1fr) 3.2em;gap:6px 10px;align-items:center;font-size:15px}
+.bar{height:14px;background:var(--rule);border-radius:3px;position:relative;overflow:hidden}
+.bar i{position:absolute;left:0;top:0;bottom:0}
+.el{height:5px;margin-top:3px}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hist{position:relative;height:210px}
+.hist canvas{position:absolute;inset:0;width:100%;height:100%}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:5px 4px;border-bottom:1px solid var(--rule);white-space:nowrap}
+th{font-weight:600;color:var(--ink2)}
+.chip{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:0}
+kbd{font:600 12px "Red Hat Text",sans-serif;border:1px solid var(--rule);border-radius:4px;padding:1px 5px}
+#selftest{white-space:pre-wrap;font:15px/1.4 ui-monospace,monospace}
+@media(max-width:900px){.top,.grid3,.two{grid-template-columns:minmax(0,1fr)}.fig{min-height:340px}}
+</style>
+</head>
+<body>
+<div class="band">
+  <h1>Teach the network</h1>
+  <p class="lede">Light up stimulus A or B. Two populations of spiking neurons feed one output neuron: Go excites it, NoGo inhibits it. An output spike is a response (Go); a second of silence is a NoGo. Reward or punish a response whenever you like: synapses that were active keep a fading eligibility trace (τₑ = 1 s), and your feedback turns it into a weight change, strengthening the Go pathway and weakening the NoGo pathway for a reward, the reverse for a punishment. Leave a few seconds between trials.</p>
+  <pre id="selftest" hidden></pre>
+</div>
+<div class="band" style="padding-top:0">
+  <div class="top">
+    <div class="fig" id="netFig"><canvas id="net" aria-label="Network diagram"></canvas></div>
+    <div class="ctl">
+      <div class="row2">
+        <button class="bA" id="stimA">Show A<small>key A</small></button>
+        <button class="bB" id="stimB">Show B<small>key B</small></button>
+      </div>
+      <div class="status" id="status" aria-live="polite"></div>
+      <div><div class="small" id="eligLabel">Eligibility left from the last response</div><div class="meter"><i id="eligMeter"></i></div></div>
+      <div class="row2">
+        <button class="bR" id="rew">Reward +1<small>key R</small></button>
+        <button class="bP" id="pun">Punish −1<small>key P</small></button>
+      </div>
+      <div class="params">
+        <label for="tau">τₑ</label>
+        <select id="tau"><option value="200">200 ms</option><option value="500">500 ms</option><option value="1000" selected>1 s (best tested)</option><option value="2000">2 s</option><option value="5000">5 s</option></select>
+        <label for="lr">Learning rate</label>
+        <div><input type="range" id="lr" min="0.01" max="0.2" step="0.01" value="0.03"><span class="small" id="lrVal"></span></div>
+        <label for="speed">Speed</label>
+        <select id="speed"><option value="1" selected>real time</option><option value="0.25">¼ speed</option><option value="0.05">1/20 speed</option></select>
+        <label for="crit">Expectation</label>
+        <select id="crit"><option value="0" selected>none: raw reward</option><option value="1">critic (allows extinction)</option></select>
+      </div>
+      <p class="small" id="critNote" hidden>Critic on: the reward signal is your feedback minus the network’s expected reward for that stimulus (learning rate 0.01). A response with no feedback within 1 s counts as 0, so withholding feedback extinguishes it.</p>
+      <button class="bP" id="reset" style="min-height:44px;font-size:15px">Reset weights and history</button>
+    </div>
+  </div>
+  <div class="two">
+    <div class="fig"><canvas id="ras" aria-label="Spike raster of the last trial"></canvas></div>
+    <div class="fig"><canvas id="elg" aria-label="Pathway eligibility over the last 6 seconds"></canvas></div>
+  </div>
+  <div class="grid3">
+    <div class="card"><h2>Pathways</h2><div class="pw" id="pw"></div><p class="small" id="vals"></p><p class="small">Bar: mean weight (0–1). Thin line: current eligibility. In the eligibility plot, solid lines are pathways onto Go and dashed onto NoGo, coloured by input.</p></div>
+    <div class="card"><h2>Weights by trial</h2><div class="hist"><canvas id="hist"></canvas></div></div>
+    <div class="card"><h2>Recent trials</h2><table><thead><tr><th>#</th><th>Stim</th><th>Choice</th><th>Latency</th><th>Your feedback</th></tr></thead><tbody id="log"></tbody></table></div>
+  </div>
+  <p class="small">Model: 20 Poisson inputs (10 per stimulus, 20 Hz), 2 × 8 LIF neurons (τ_m 20 ms, threshold 1, noise σ 0.05), mutual inhibition 0.5 per spike, one output LIF (+0.4 per Go spike, −0.4 per NoGo spike). Output spike within 1 s = Go, silence = NoGo (no outcome). R-STDP: τ_pre = τ_post = 20 ms, A₊ = 1, A₋ = 1.05, weights in [0, 1]; the reward signal M reaches Go synapses as +M and NoGo synapses as −M (like D1/D2 striatal neurons). Traces carry between trials. A port of pop_task.py (single readout, opposite-sign credit). In simulation, τₑ = 1 s learns in every run with trials 2–8 s apart; with less than 1 s between trials, false alarms on B persist.</p>
+</div>
+<script>
+{
+const NI=20,NO=16,NP=8,WOUT=0.4,TMAX=1000,RATE=0.02,NOISE=0.05,WINH=0.5,BETA=Math.exp(-1/20),DPRE=Math.exp(-1/20),AP=1,AM=1.05,WMIN=0,WMAX=1;
+const GO=0,NOGO=1,pop=i=>i<NP?GO:NOGO;
+let tauE=1000,dE=Math.exp(-1/tauE),lr=0.03,critic=false;
+const ALPHA=0.01,OMIT_MS=1000;   // critic learning rate; a response with no feedback for 1 s counts as reward 0 (critic on)
+const randn=()=>{let u=0,v=0;while(!u)u=Math.random();v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)};
+function makeNet(){const W=new Float32Array(NO*NI);for(let k=0;k<W.length;k++)W[k]=0.1+0.2*Math.random();
+  return{W,V:[0,0],memOut:0,out:0,E:new Float32Array(NO*NI),x:new Float32Array(NI),y:new Float32Array(NO),mem:new Float32Array(NO),spk:new Float32Array(NO),pre:new Float32Array(NI)}}
+// one 1 ms step, same order as pop_sweep.train: input, LIF with inhibition from last step's spikes,
+// the output LIF driven by this step's population spikes, then traces and eligibility
+function step(n,src){const{W,E,x,y,mem,spk,pre}=n;
+  for(let j=0;j<NI;j++)pre[j]=(src>=0&&(j<10?0:1)===src&&Math.random()<RATE)?1:0;
+  let sGo=0,sNo=0;for(let i=0;i<NO;i++){if(spk[i]){if(i<NP)sGo++;else sNo++}}
+  for(let i=0;i<NO;i++){let c=NOISE*randn()-WINH*(i<NP?sNo:sGo);const r=i*NI;for(let j=0;j<NI;j++)if(pre[j])c+=W[r+j];
+    const reset=mem[i]>1?1:0;mem[i]=mem[i]*BETA+c-reset;spk[i]=mem[i]>1?1:0}
+  let d=0;for(let i=0;i<NO;i++)if(spk[i])d+=i<NP?1:-1;
+  const ro=n.memOut>1?1:0;n.memOut=n.memOut*BETA+WOUT*d+NOISE*randn()-ro;n.out=n.memOut>1?1:0;
+  for(let j=0;j<NI;j++)x[j]=x[j]*DPRE+pre[j];
+  for(let i=0;i<NO;i++){const r=i*NI,s=spk[i],yi=y[i];for(let j=0;j<NI;j++)E[r+j]=E[r+j]*dE+AP*s*x[j]-AM*yi*pre[j]}
+  for(let i=0;i<NO;i++)y[i]=y[i]*DPRE+spk[i]}
+// raw reward M = r, or with the critic M = r - V[stimulus] and V[stimulus] += alpha (r - V[stimulus]);
+// Go synapses change by +lr M e, NoGo synapses by -lr M e
+function reward(n,r,stim,useCritic=critic){let m=r;if(useCritic){m=r-n.V[stim];n.V[stim]+=ALPHA*(r-n.V[stim])}
+  const{W,E}=n;for(let i=0;i<NO;i++){const g=(i<NP?1:-1)*lr*m,o=i*NI;
+    for(let k=o;k<o+NI;k++)W[k]=Math.min(WMAX,Math.max(WMIN,W[k]+g*E[k]))}}
+function blocks(n,A){const b=[0,0,0,0];for(let i=0;i<NO;i++)for(let j=0;j<NI;j++)b[(pop(i))*2+(j<10?0:1)]+=A[i*NI+j];return b.map(v=>v/80)}
+
+// ---- self-test: automatic teacher with the simulations' delay and ITI, compared against pop_sweep.py ----
+// teacher: a response (Go) on A earns +1 and on B -1 after U(100, 1000) ms; silence earns nothing
+const U=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+function teach(n,trials,iti,rewardOf,snapAt,snaps){
+  for(let t=0;t<trials;t++){const src=Math.random()<0.5?0:1;let ts=0,go=false;
+    while(ts<TMAX){step(n,src);ts++;if(n.out){go=true;break}}
+    if(go){const w=U(100,1000);for(let k=0;k<w;k++)step(n,-1);rewardOf(n,t,src)}
+    const g=U(iti[0],iti[1]);for(let k=0;k<g;k++)step(n,-1);if(snapAt&&snapAt.includes(t+1))snaps[t+1]=blocks(n,n.W)[0]}}
+if(location.hash==='#selftest'){
+  const out=document.getElementById('selftest');out.hidden=false;const runs=48,res=[];const t0=performance.now();
+  for(let r=0;r<runs;r++){const n=makeNet();teach(n,100,[100,1000],(n,t,src)=>reward(n,src===0?1:-1,src,false));res.push(blocks(n,n.W))}
+  const names=['A→Go','B→Go','A→NoGo','B→NoGo'],ref=[0.366,0.111,0.181,0.121],rsd=[0.033,0.014,0.016,0.021];   // pop_sweep.train, 200 runs
+  out.textContent=`self-test: ${runs} runs × 100 trials, τₑ 1 s, lr 0.03, delay/ITI U(100,1000) ms, ${((performance.now()-t0)/1000).toFixed(1)} s\n`+
+    names.map((nm,k)=>{const v=res.map(b=>b[k]),m=v.reduce((a,b)=>a+b)/runs,sd=Math.sqrt(v.reduce((a,b)=>a+(b-m)**2,0)/(runs-1));
+      const se=Math.sqrt(sd*sd/runs+rsd[k]*rsd[k]/200);
+      return `${nm.padEnd(7)} JS ${m.toFixed(3)} ± ${sd.toFixed(3)}   Python ${ref[k].toFixed(3)} ± ${rsd[k].toFixed(3)}   diff ${((m-ref[k])/se).toFixed(1)} SE`}).join('\n');
+  // critic: 300 trials at ITI U(2000, 4000) ms, against pop_extinction.py (critic 0.01, 100% reinforced, 20 runs)
+  const cr=[],c0=performance.now(),cruns=16;
+  for(let r=0;r<cruns;r++){const n=makeNet();teach(n,300,[2000,4000],(n,t,src)=>reward(n,src===0?1:-1,src,true));cr.push(blocks(n,n.W))}
+  const cref=[0.428,0.158,0.181,0.212],csd=[0.015,0.008,0.010,0.014];
+  out.textContent+=`\n\ncritic α 0.01: ${cruns} runs × 300 trials, ITI U(2000,4000) ms, ${((performance.now()-c0)/1000).toFixed(1)} s\n`+
+    names.map((nm,k)=>{const v=cr.map(b=>b[k]),m=v.reduce((a,b)=>a+b)/cruns,sd=Math.sqrt(v.reduce((a,b)=>a+(b-m)**2,0)/(cruns-1));
+      const se=Math.sqrt(sd*sd/cruns+csd[k]*csd[k]/20);
+      return `${nm.padEnd(7)} JS ${m.toFixed(3)} ± ${sd.toFixed(3)}   Python ${cref[k].toFixed(3)} ± ${csd[k].toFixed(3)}   diff ${((m-cref[k])/se).toFixed(1)} SE`}).join('\n');
+}
+
+// ---- interactive state ----
+let net=makeNet(),src=-1,phase='idle',tStim=0,now=0,lastDecision=null,trials=[],hist=[],pending=null;
+const WIN=6000,elg=new Float32Array(WIN*4),events=[];let trialFrames=[],trialSrc=0;
+const lastSpike=new Float64Array(NI+NO+1).fill(-1e9);   // inputs, populations, output
+const $=id=>document.getElementById(id);
+function startStim(s){if(phase==='stim')return;if(pending)omit();src=s;phase='stim';tStim=0;trialFrames=[];trialSrc=s;events.push({t:now,stim:s});
+  trials.unshift({n:trials.length+1,src:s,choice:null,lat:null,fb:[],t0:now});trials=trials.slice(0,200);render()}
+function omit(){pending=null;giveReward(0)}
+function giveReward(r){const last=trials[0];if(phase==='stim'||!last||last.choice!==GO)return;   // only a response has an outcome
+  pending=null;reward(net,r,last.src);events.push({t:now,r});
+  last.fb.push({r,dt:lastDecision!==null?now-lastDecision:null});
+  hist.push(blocks(net,net.W));if(hist.length>400)hist.shift();render()}
+function simStep(){step(net,phase==='stim'?src:-1);
+  for(let j=0;j<NI;j++)if(net.pre[j])lastSpike[j]=now;
+  for(let i=0;i<NO;i++)if(net.spk[i])lastSpike[NI+i]=now;
+  if(net.out)lastSpike[NI+NO]=now;
+  const e=blocks(net,net.E),o=(now%WIN)*4;for(let q=0;q<4;q++)elg[o+q]=e[q];
+  if((phase==='stim'||(lastDecision!==null&&now-lastDecision<25))&&trialFrames.length<1100){const f=new Uint8Array(NI+NO+1);
+    for(let j=0;j<NI;j++)f[j]=net.pre[j];for(let i=0;i<NO;i++)f[NI+i]=net.spk[i];f[NI+NO]=net.out;trialFrames.push(f)}
+  if(pending&&now>=pending)omit();
+  if(phase==='stim'){tStim++;
+    if(net.out){phase='idle';lastDecision=now;trials[0].choice=GO;trials[0].lat=tStim;events.push({t:now,dec:GO,src});if(critic)pending=now+OMIT_MS;render()}
+    else if(tStim>=TMAX){phase='idle';trials[0].choice=NOGO;lastDecision=null;events.push({t:now,dec:NOGO,src});render()}}
+  now++}
+
+// ---- drawing ----
+const dark=()=>{const a=document.documentElement.dataset.theme;return a?a==='dark':matchMedia('(prefers-color-scheme: dark)').matches};
+const C=()=>dark()?{bg:'#18202a',ink:'#e9edf2',ink2:'#a3adba',rule:'#2a3440',glow:'#ffd23f'}:{bg:'#f3f5f8',ink:'#121418',ink2:'#4d5561',rule:'#d5dbe2',glow:'#e0a100'};
+const COL={A:'#eb6834',B:'#1baf7a',go:'#2a78d6',nogo:'#c2307a'};
+function fit(cv){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;if(cv.width!==Math.round(r.width*d)||cv.height!==Math.round(r.height*d)){cv.width=Math.round(r.width*d);cv.height=Math.round(r.height*d)}
+  const g=cv.getContext('2d');g.setTransform(d,0,0,d,0,0);return[g,r.width,r.height]}
+function drawNet(){const[g,W,H]=fit($('net')),c=C();g.clearRect(0,0,W,H);
+  const narrow=W<520,xi=narrow?34:W*0.1,xo=W*0.44,xn=W*0.66,top=46,bot=H-26,yn=(top+bot)/2;
+  const yi=j=>top+(j+(j>=10?2:0))*(bot-top)/(NI+1),yo=i=>top+(i+(i>=NP?2:0))*(bot-top)/(NO+1);
+  for(let i=0;i<NO;i++)for(let j=0;j<NI;j++){const w=net.W[i*NI+j],e=net.E[i*NI+j];
+    g.strokeStyle=j<10?COL.A:COL.B;g.globalAlpha=0.06+0.7*w*w;g.lineWidth=0.4+2.4*w;g.beginPath();g.moveTo(xi,yi(j));g.lineTo(xo,yo(i));g.stroke();
+    if(Math.abs(e)>0.05){g.strokeStyle=c.glow;g.globalAlpha=Math.min(0.9,Math.abs(e)/4);g.lineWidth=1;g.stroke()}}
+  // fixed output coupling: Go +0.4 (arrow), NoGo -0.4 (bar)
+  for(let i=0;i<NO;i++){g.strokeStyle=i<NP?COL.go:COL.nogo;g.globalAlpha=0.35;g.lineWidth=1.2;g.beginPath();g.moveTo(xo,yo(i));g.lineTo(xn,yn);g.stroke()}
+  g.globalAlpha=1;
+  const dot=(x,y,col,k,rad)=>{const a=Math.max(0,1-(now-lastSpike[k])/60);g.beginPath();g.arc(x,y,rad,0,7);g.fillStyle=c.bg;g.fill();
+    g.globalAlpha=0.25+0.75*a;g.fillStyle=col;g.fill();g.globalAlpha=1;g.lineWidth=1.5;g.strokeStyle=col;g.stroke()};
+  for(let j=0;j<NI;j++)dot(xi,yi(j),j<10?COL.A:COL.B,j,narrow?5:7);
+  for(let i=0;i<NO;i++)dot(xo,yo(i),i<NP?COL.go:COL.nogo,NI+i,narrow?5:7);
+  dot(xn,yn,c.ink,NI+NO,narrow?11:15);
+  g.font='600 14px "Red Hat Text",sans-serif';g.fillStyle=c.ink;g.textAlign='center';
+  g.fillText('input A',xi,yi(0)-14);g.fillText('input B',xi,yi(NI-1)+24);
+  g.fillStyle=COL.go;g.fillText('Go (+)',xo,top-14);g.fillStyle=COL.nogo;g.fillText('NoGo (−)',xo,bot+18);
+  g.fillStyle=c.ink;g.fillText('output',xn,yn-(narrow?20:26));
+  // output membrane against its threshold (1); it fires when the bar crosses the line
+  const mx=narrow?W*0.88:W*0.86,mh=(bot-top)*0.62,my=(top+bot)/2,lo=-1.5,hi=1.5,Y=v=>my+mh/2-(v-lo)/(hi-lo)*mh,v=Math.max(lo,Math.min(hi,net.memOut));
+  g.fillStyle=c.rule;g.fillRect(mx-9,my-mh/2,18,mh);
+  g.fillStyle=v>=0?COL.go:COL.nogo;g.fillRect(mx-9,Math.min(Y(0),Y(v)),18,Math.abs(Y(v)-Y(0)));
+  g.strokeStyle=c.ink;g.lineWidth=1.5;g.beginPath();g.moveTo(mx-15,Y(1));g.lineTo(mx+15,Y(1));g.stroke();
+  g.fillStyle=c.ink2;g.font='13px "Red Hat Text",sans-serif';g.fillText('membrane',mx,my-mh/2-8);
+  g.textAlign=narrow?'right':'left';g.fillText('threshold',narrow?mx-16:mx+18,Y(1)+4);g.textAlign='center';
+  if(phase==='stim'){g.fillStyle=c.ink2;g.fillText(`NoGo in ${((TMAX-tStim)/1000).toFixed(1)} s`,mx,my+mh/2+18)}
+  const last=trials[0];if(last&&last.choice!==null&&phase!=='stim'){const lbl=last.choice===GO?'GO':'NO-GO';
+    g.font=`700 ${narrow?20:28}px "Red Hat Display",sans-serif`;g.fillStyle=last.choice===GO?COL.go:COL.nogo;g.fillText(lbl,mx,bot+18)}
+  if(phase==='stim'){g.font='700 16px "Red Hat Display",sans-serif';g.fillStyle=src?COL.B:COL.A;g.textAlign='left';g.fillText(`stimulus ${src?'B':'A'} on`,12,22)}}
+function drawRas(){const[g,W,H]=fit($('ras')),c=C();g.clearRect(0,0,W,H);const L=50,R=12,T=46,B=26,pw=W-L-R,rows=NI+NO+3,rh=(H-T-B)/rows;
+  const n=Math.max(trialFrames.length,50),X=t=>L+t/n*pw,Y=r=>T+(r>=NI+NO?r+2:r>=NI?r+1:r)*rh;
+  g.fillStyle=c.ink;g.font='600 14px "Red Hat Text",sans-serif';g.textAlign='left';g.fillText('Last trial',L,18);
+  if(!trialFrames.length){g.fillStyle=c.ink2;g.font='13px "Red Hat Text",sans-serif';g.fillText('Spikes of the next trial appear here.',L,T+40);return}
+  const lat=trials[0]&&trials[0].lat;g.fillStyle=trialSrc?COL.B:COL.A;g.globalAlpha=0.12;g.fillRect(L,T,X(lat??trialFrames.length)-L,H-T-B);g.globalAlpha=1;
+  trialFrames.forEach((f,t)=>{for(let r=0;r<=NI+NO;r++)if(f[r]){g.fillStyle=r===NI+NO?c.ink:r<NI?(r<10?COL.A:COL.B):(r-NI<NP?COL.go:COL.nogo);
+    g.fillRect(X(t)-1,Y(r),Math.max(2,pw/n),r===NI+NO?rh*2:Math.max(1.5,rh-0.8))}});
+  g.font='13px "Red Hat Text",sans-serif';g.fillStyle=c.ink2;g.textAlign='right';g.fillText('A',L-8,Y(4)+8);g.fillText('B',L-8,Y(14)+8);g.fillText('Go',L-8,Y(NI+3)+8);g.fillText('NoGo',L-8,Y(NI+11)+8);g.fillText('out',L-8,Y(NI+NO)+10);
+  if(lat!=null){const x=X(lat);g.strokeStyle=c.ink;g.setLineDash([3,3]);g.beginPath();g.moveTo(x,T-4);g.lineTo(x,H-B);g.stroke();g.setLineDash([]);g.textAlign='center';g.fillStyle=c.ink;g.fillText(`response at ${lat} ms`,Math.min(Math.max(x,L+60),W-70),T-10)}
+  else if(trials[0]&&trials[0].choice===NOGO){g.textAlign='right';g.fillStyle=c.ink;g.fillText('no response in 1 s: NoGo',W-R,T-10)}
+  g.textAlign='left';g.fillStyle=c.ink2;g.fillText('stimulus on',L,H-8);g.textAlign='right';g.fillText(`${n} ms`,W-R,H-8)}
+function drawElg(){const[g,W,H]=fit($('elg')),c=C();g.clearRect(0,0,W,H);const L=44,R=12,T=46,B=26,pw=W-L-R,ph=H-T-B,t0=now-WIN;
+  let hi=0.05,lo=0;for(let k=0;k<WIN*4;k++){hi=Math.max(hi,elg[k]);lo=Math.min(lo,elg[k])}const pad=(hi-lo)*0.08;hi+=pad;lo-=lo<0?pad:0;
+  const X=t=>L+(t-t0)/WIN*pw,Y=v=>T+ph*(hi-v)/(hi-lo);
+  g.fillStyle=c.ink;g.font='600 14px "Red Hat Text",sans-serif';g.textAlign='left';g.fillText('Eligibility by pathway, last 6 s',L,18);
+  g.strokeStyle=c.rule;g.lineWidth=1;g.beginPath();g.moveTo(L,Y(0));g.lineTo(W-R,Y(0));g.stroke();
+  for(const e of events){if(e.t<t0||e.stim!==undefined)continue;const x=X(e.t);{g.strokeStyle=c.ink;g.lineWidth=e.dec!==undefined?1:2;g.setLineDash(e.dec!==undefined?[3,3]:[]);g.beginPath();g.moveTo(x,T);g.lineTo(x,T+ph);g.stroke();g.setLineDash([]);
+      g.fillStyle=e.dec!==undefined?(e.src?COL.B:COL.A):c.ink;g.font='600 13px "Red Hat Text",sans-serif';g.textAlign='center';g.fillText(e.dec!==undefined?(e.dec===GO?'Go':'NoGo'):(e.r>0?'+1':e.r<0?'−1':'0'),x,T-10)}}
+  const ser=[[0,COL.A,[]],[1,COL.B,[]],[2,COL.A,[5,4]],[3,COL.B,[5,4]]];
+  for(const[q,col,dash]of ser){g.strokeStyle=col;g.setLineDash(dash);g.lineWidth=2;g.beginPath();let st=false;
+    for(let k=0;k<WIN;k+=4){const t=t0+k;if(t<0)continue;const v=elg[(t%WIN)*4+q],x=X(t),y=Y(v);st?g.lineTo(x,y):(g.moveTo(x,y),st=true)}g.stroke()}g.setLineDash([]);
+  g.font='13px "Red Hat Text",sans-serif';g.fillStyle=c.ink2;g.textAlign='left';g.fillText('−6 s',L,H-8);g.textAlign='right';g.fillText('now',W-R,H-8);
+  g.textAlign='right';g.fillText('0',L-6,Y(0)+4);
+  while(events.length&&events[0].t<now-WIN)events.shift()}
+function drawHist(){const[g,W,H]=fit($('hist')),c=C();g.clearRect(0,0,W,H);const L=34,R=8,T=8,B=22,pw=W-L-R,ph=H-T-B;
+  g.strokeStyle=c.rule;g.lineWidth=1;g.fillStyle=c.ink2;g.font='12px "Red Hat Text",sans-serif';g.textAlign='right';
+  for(const v of[0,0.5,1]){const y=T+ph*(1-v);g.beginPath();g.moveTo(L,y);g.lineTo(W-R,y);g.stroke();g.fillText(v.toFixed(1),L-5,y+4)}
+  g.textAlign='left';g.fillText('rewards given →',L,H-5);
+  if(!hist.length){g.fillText('Weights appear after your first reward.',L+6,T+ph/2);return}
+  const pts=[blocks0,...hist],X=i=>L+i/Math.max(pts.length-1,10)*pw,ser=[[0,COL.A,[]],[1,COL.B,[]],[2,COL.A,[5,4]],[3,COL.B,[5,4]]];
+  for(const[k,col,dash]of ser){g.strokeStyle=col;g.setLineDash(dash);g.lineWidth=2;g.beginPath();
+    pts.forEach((b,i)=>{const y=T+ph*(1-b[k]);i?g.lineTo(X(i),y):g.moveTo(X(i),y)});g.stroke()}g.setLineDash([])}
+let blocks0=blocks(net,net.W);
+function render(){const last=trials[0];
+  let s;if(phase==='stim')s=`<b>Stimulus ${src?'B':'A'} is on.</b><br>An output spike is a response (Go); 1 s of silence is NoGo.`;
+  else if(!last)s='<b>Press A or B to start a trial.</b><br>Reward the responses you want, punish the ones you don’t.';
+  else if(last.choice===NOGO)s=`<b>No response to ${last.src?'B':'A'}</b> (NoGo).<br>Withholding has no outcome in this model: show the next stimulus.`;
+  else s=`<b>Response to ${last.src?'B':'A'}</b> after ${last.lat} ms.<br>Reward or punish it, or show the next stimulus.`;
+  $('status').innerHTML=s;$('stimA').disabled=$('stimB').disabled=phase==='stim';
+  $('rew').disabled=$('pun').disabled=!(phase!=='stim'&&last&&last.choice===GO);
+  const names=['A → Go','B → Go','A → NoGo','B → NoGo'],cols=[COL.A,COL.B,COL.A,COL.B],w=blocks(net,net.W),e=blocks(net,net.E);
+  $('pw').innerHTML=names.map((nm,k)=>`<div><span class="chip" style="background:${cols[k]};${k>1?'opacity:.55':''}"></span>${nm}</div><div><div class="bar"><i style="width:${(w[k]*100).toFixed(1)}%;background:${cols[k]}"></i></div><div class="bar el"><i style="width:${Math.min(100,Math.max(0,e[k]*25)).toFixed(1)}%;background:var(--ink)"></i></div></div><div class="num">${w[k].toFixed(2)}</div>`).join('');
+  $('log').innerHTML=trials.slice(0,8).map(t=>`<tr><td class="num">${t.n}</td><td><span class="chip" style="background:${t.src?COL.B:COL.A}"></span>${t.src?'B':'A'}</td><td>${t.choice===null?'…':t.choice===GO?'Go':'NoGo (silent)'}</td><td class="num">${t.lat===null?'':t.lat+' ms'}</td><td>${t.fb.map(f=>f.r===0?'0 (none in 1 s)':`${f.r>0?'+1':'−1'}${f.dt!==null?` at ${(f.dt/1000).toFixed(1)} s`:''}`).join(', ')}</td></tr>`).join('')||'<tr><td colspan="5" class="small">No trials yet.</td></tr>';
+  $('vals').textContent=critic?`Critic’s expected reward: A ${net.V[0].toFixed(2)}, B ${net.V[1].toFixed(2)}`:'';
+  $('lrVal').textContent=` ${lr.toFixed(2)}${lr===0.03?' (as simulated)':''}`}
+function frameInfo(){if(lastDecision===null){$('eligMeter').style.width='0%';$('eligLabel').textContent='Eligibility left from the last response';return}
+  const dt=now-lastDecision,f=Math.exp(-dt/tauE);$('eligMeter').style.width=(f*100).toFixed(1)+'%';
+  $('eligLabel').textContent=`${(dt/1000).toFixed(1)} s since the response: ${Math.round(f*100)}% of its eligibility left`}
+
+// ---- loop and controls ----
+let acc=0,lastT=performance.now(),speed=1,tick=0;
+function loop(t){acc+=Math.min(100,t-lastT)*speed;lastT=t;while(acc>=1){simStep();acc-=1}
+  drawNet();drawRas();drawElg();frameInfo();if(++tick%6===0){drawHist();render()}requestAnimationFrame(loop)}
+$('stimA').onclick=()=>startStim(0);$('stimB').onclick=()=>startStim(1);
+$('rew').onclick=()=>giveReward(1);$('pun').onclick=()=>giveReward(-1);
+$('tau').onchange=e=>{tauE=+e.target.value;dE=Math.exp(-1/tauE)};
+$('lr').oninput=e=>{lr=+e.target.value;render()};
+$('speed').onchange=e=>{speed=+e.target.value};
+$('crit').onchange=e=>{critic=e.target.value==='1';$('critNote').hidden=!critic;pending=null;render()};
+$('reset').onclick=()=>{net=makeNet();elg.fill(0);trialFrames=[];events.length=0;blocks0=blocks(net,net.W);trials=[];hist=[];phase='idle';lastDecision=null;pending=null;render()};
+addEventListener('keydown',e=>{if(e.target.tagName==='SELECT'||e.target.tagName==='INPUT'||e.metaKey||e.ctrlKey)return;const k=e.key.toLowerCase();
+  if(k==='a')startStim(0);else if(k==='b')startStim(1);else if(k==='r')giveReward(1);else if(k==='p')giveReward(-1)});
+// #uitest: scripted trials (teacher: a response to A earns +1, to B -1, 0.6 s after it; 2 s between trials)
+if(location.hash==='#uitest'){$('crit').value='1';$('crit').onchange({target:$('crit')});for(let t=0;t<25;t++){startStim(t%2);while(phase==='stim')simStep();
+  if(trials[0].choice===GO){for(let k=0;k<600;k++)simStep();giveReward(trials[0].src?-1:1)}
+  for(let k=0;k<2000;k++)simStep()}startStim(0);for(let k=0;k<30;k++)simStep()}
+drawNet();drawRas();drawElg();drawHist();render();requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
